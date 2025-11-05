@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Mini Scribble Game</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      text-align: center;
+      background: #f4f4f9;
+    }
+    #loginSection, #gameSection {
+      margin-top: 20px;
+    }
+    #canvas {
+      border: 2px solid #333;
+      background: white;
+      cursor: crosshair;
+      margin-top: 10px;
+    }
+    input, button {
+      padding: 8px;
+      font-size: 16px;
+      margin: 5px;
+    }
+  </style>
+</head>
+<body>
+  <h2>🎨 Mini Scribble Game</h2>
+
+  <div id="loginSection">
+    <input id="playerName" placeholder="Enter your name" />
+    <button id="joinBtn">Join Game</button>
+  </div>
+
+  <div id="gameSection" style="display:none;">
+    <h3 id="wordDisplay">Waiting for word...</h3>
+    <input id="wordInput" placeholder="Enter word to draw" />
+    <button id="setWordBtn">Set Word</button><br>
+    <canvas id="canvas" width="400" height="300"></canvas><br>
+    <button id="clearBtn">Clear</button>
+    <h4>Players Online:</h4>
+    <div id="playersList"></div>
+  </div>
+
+  <script type="module">
+    // Firebase SDKs
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-app.js";
+    import { getDatabase, ref, set, onValue, remove, push } from "https://www.gstatic.com/firebasejs/11.0.1/firebase-database.js";
+
+    // Your Firebase config
+    const firebaseConfig = {
+      apiKey: "AIzaSyCUU9BPqhDn-RN0K2PEQAtX-I6UAvrG0jI",
+      authDomain: "webapp-dd7aa.firebaseapp.com",
+      databaseURL: "https://webapp-dd7aa-default-rtdb.firebaseio.com",
+      projectId: "webapp-dd7aa",
+      storageBucket: "webapp-dd7aa.firebasestorage.app",
+      messagingSenderId: "1080746612871",
+      appId: "1:1080746612871:web:1a9d063e06e0d675238022",
+      measurementId: "G-ZHE3JCC3W1"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const db = getDatabase(app);
+
+    const loginSection = document.getElementById("loginSection");
+    const gameSection = document.getElementById("gameSection");
+    const joinBtn = document.getElementById("joinBtn");
+    const playerNameInput = document.getElementById("playerName");
+    const playersList = document.getElementById("playersList");
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const clearBtn = document.getElementById("clearBtn");
+    const wordInput = document.getElementById("wordInput");
+    const setWordBtn = document.getElementById("setWordBtn");
+    const wordDisplay = document.getElementById("wordDisplay");
+
+    let username = "";
+    let drawing = false;
+
+    // Join the game
+    joinBtn.onclick = () => {
+      username = playerNameInput.value.trim();
+      if (!username) return alert("Enter a name first!");
+
+      set(ref(db, "players/" + username), { joinedAt: Date.now() });
+      loginSection.style.display = "none";
+      gameSection.style.display = "block";
+    };
+
+    // Show players online
+    onValue(ref(db, "players"), (snap) => {
+      const data = snap.val() || {};
+      playersList.innerHTML = Object.keys(data).join("<br>");
+    });
+
+    // Set a word
+    setWordBtn.onclick = () => {
+      const word = wordInput.value.trim();
+      if (!word) return alert("Enter a word!");
+      set(ref(db, "game/word"), word);
+      wordInput.value = "";
+    };
+
+    // Update displayed word
+    onValue(ref(db, "game/word"), (snap) => {
+      const word = snap.val();
+      wordDisplay.innerText = word ? "Word: " + word : "Waiting for word...";
+    });
+
+    // Draw locally and sync
+    canvas.addEventListener("mousedown", () => drawing = true);
+    canvas.addEventListener("mouseup", () => drawing = false);
+    canvas.addEventListener("mousemove", draw);
+
+    function draw(e) {
+      if (!drawing) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = e.clientX - rect.left;
+      const y = e.clientY - rect.top;
+      ctx.fillStyle = "black";
+      ctx.fillRect(x, y, 3, 3);
+      set(ref(db, "game/lastPoint"), { x, y });
+    }
+
+    // Listen for others' drawing
+    onValue(ref(db, "game/lastPoint"), (snap) => {
+      const p = snap.val();
+      if (p) ctx.fillRect(p.x, p.y, 3, 3);
+    });
+
+    // Clear canvas
+    clearBtn.onclick = () => {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      remove(ref(db, "game/lastPoint"));
+    };
+  </script>
+</body>
+</html>
